@@ -1,5 +1,7 @@
 # InfraSentinel
 
+**English** | [Türkçe](README.tr.md)
+
 Vendor-neutral, read-only Linux infrastructure health and security auditor. Python standard library only.
 
 ## Architecture
@@ -46,9 +48,17 @@ DNS resolution, TLS connections and SUID/SGID scans require explicit --dns, --tl
 
 ## Reports and interpretation
 
-Private unique report directory containing TXT, CSV, JSON and HTML. Reports may expose hostnames, network addresses, accounts and service configuration; review before sharing. INFO denotes inventory rather than a passed security policy. UNKNOWN means unavailable or inconclusive; SKIPPED means intentionally omitted. Exit 2 indicates a critical finding; exit 0 does not establish that the system is secure.
+Terminal output by default. Explicit --output-dir enables private TXT, CSV, JSON and HTML exports. Reports may expose hostnames, network addresses, accounts and service configuration; review before sharing. INFO denotes inventory rather than a passed security policy. UNKNOWN means unavailable or inconclusive; SKIPPED means intentionally omitted. Exit 2 indicates a critical finding; exit 0 does not establish that the system is secure.
 
-CPU is a short sample, local filesystem checks depend on df, SSH checks use sshd -T without per-user Match context, firewall and process checks are inventory only, and TLS checks use the default trust store. Output from external commands is truncated to 16000 characters after capture; command execution is limited to ten seconds. Large inventories may be incomplete. This is not a malware detector or compliance certification.
+CPU is a short sample, local filesystem checks depend on df, SSH checks use sshd -T without per-user Match context, firewall and process checks are inventory only, and TLS checks use the default trust store. External command output is bounded to 16000 bytes during capture; exceeding the limit produces UNKNOWN. Command execution is limited to ten seconds. Large inventories may be incomplete. This is not a malware detector or compliance certification.
+
+## Production safeguards (v1.1.0)
+
+- CPU nice increased by 19; Linux address-space limit 256 MiB; per-user execution lock.
+- Sequential collectors, default audit alarm 120 seconds (--max-duration 1–600), at most 20 explicit services.
+- External command output is bounded during capture; timeout or output overflow triggers child cleanup.
+- No persistent logs or default exports. Optional reports capped at ten entries per user and destination; move old reports manually.
+- DNS, TLS and SUID scans remain opt-in. Blocking kernel calls can exceed deadlines; audit alarm is best effort and may be caught by a collector. UNKNOWN findings do not imply a successful audit.
 
 ## Testing
 
