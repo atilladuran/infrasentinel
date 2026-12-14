@@ -7,6 +7,10 @@ import ssl
 from pathlib import Path
 from .core import Finding, command, threshold, inspect
 
+def read_prefix(path, limit):
+    with open(path,encoding='utf-8',errors='replace') as f:
+        return f.read(limit)
+
 def system(a):
     yield Finding('system','Platform','INFO',platform.platform())
     yield Finding('system','Hostname','INFO',socket.gethostname())
@@ -54,7 +58,7 @@ def network(a):
     for label,args in [('Interfaces',('ip','-brief','address')),('Routes',('ip','route')),('Listeners',('ss','-lntu'))]:
         yield inspect('network',label,*args)
     try:
-        yield Finding('network','Resolver configuration','INFO',Path('/etc/resolv.conf').read_text()[:4096])
+        yield Finding('network','Resolver configuration','INFO',read_prefix('/etc/resolv.conf',4096))
     except OSError as e:
         yield Finding('network','Resolver configuration','UNKNOWN',str(e))
     yield inspect('network','Time synchronization','timedatectl','show','-p','NTPSynchronized','-p','Timezone')
@@ -79,7 +83,7 @@ def security(a):
             yield Finding('security',path,'WARNING' if bad else 'PASS',f'owner UID={s.st_uid}, mode={mode:04o}')
         except OSError as e:
             yield Finding('security',path,'UNKNOWN',str(e))
-    accounts=Path('/etc/passwd').read_text().splitlines()
+    accounts=read_prefix('/etc/passwd',1048576).splitlines()
     uid0=[r.split(':')[0] for r in accounts if len(r.split(':'))>=7 and r.split(':')[2]=='0']
     yield Finding('security','UID 0 accounts','WARNING' if len(uid0)>1 else 'INFO',', '.join(uid0))
     for name,args in [('UFW',('ufw','status')),('firewalld',('firewall-cmd','--state')),('nftables',('nft','list','tables'))]:
