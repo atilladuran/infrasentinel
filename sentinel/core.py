@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 import subprocess
 import shutil
+import selectors
+import os
+import signal
+import time
 
 @dataclass
 class Finding:
@@ -12,11 +16,36 @@ class Finding:
 def command(*args):
     if not shutil.which(args[0]):
         return None, 'Command unavailable: '+args[0]
+    proc = None
     try:
-        r = subprocess.run(args, capture_output=True, text=True, timeout=10, errors='replace')
-        return r.returncode, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()[:16000]
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                start_new_session=True, env=dict(os.environ, LC_ALL='C'))
+        deadline = time.monotonic() + 10
+        data = bytearray()
+        with selectors.DefaultSelector() as sel:
+            sel.register(proc.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not sel.select(remaining):
+                    return None, 'Command timeout'
+                chunk = os.read(proc.stdout.fileno(), min(4096, 16001-len(data)))
+                if not chunk:
+                    break
+                data.extend(chunk)
+                if len(data) > 16000:
+                    return None, 'Command output limit exceeded'
+        return proc.wait(timeout=max(0.01,deadline-time.monotonic())), data.decode(errors='replace').strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return None, str(e)
+    finally:
+        if proc is not None:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait(timeout=2)
+            proc.stdout.close()
 
 def threshold(value, warning=80, critical=95):
     return 'CRITICAL' if value >= critical else 'WARNING' if value >= warning else 'PASS'
